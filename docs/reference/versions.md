@@ -13,7 +13,7 @@ the binary (`kona version`). Verbatim `--help` output is in
 
 | Tool | Version | Install | Notes |
 |------|---------|---------|-------|
-| Apple `container` | 1.4.1 (2026-09-09) | `brew install container` (homebrew-core formula) | Also ships as a signed .pkg on GitHub releases. 1.4.0 was never released. |
+| Apple `container` | 1.7.1 (2026-11-06) | `brew install container` (homebrew-core formula) | The minimum `kona doctor` accepts. Also ships as a signed .pkg on GitHub releases. Phase 0 used 1.4.1. |
 
 krunkit 1.3.2 and vmnet-helper 0.13.0 were host tools for GPU nodes, which
 were removed on 2026-11-08 (they live on the `gpu` branch). Findings 2–4
