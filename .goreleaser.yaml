@@ -44,6 +44,7 @@ archives:
       {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
     files:
       - CHANGELOG.md
+      - LICENSE
 
 checksum:
   name_template: checksums.txt

@@ -46,3 +46,7 @@ make check    # gofmt, vet, tests
 
 [Building and testing](https://alarin.dev/kona/development/) covers
 the node images, the guest kernel and the docs site.
+
+## License
+
+[MIT](LICENSE)
