@@ -33,7 +33,7 @@ func (K3s) Name() string { return "k3s" }
 
 // DefaultImage implements distro.Distro. OCI tags cannot contain '+'.
 func (K3s) DefaultImage() string {
-	return "ghcr.io/lestex/kona-node:" + strings.ReplaceAll(version.Get("K3S_VERSION"), "+", "-")
+	return distro.Image(strings.ReplaceAll(version.Get("K3S_VERSION"), "+", "-"))
 }
 
 // NewSecrets implements distro.Distro.

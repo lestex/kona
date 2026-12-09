@@ -5,9 +5,10 @@ include ../../versions.env
 
 REPO  ?= ghcr.io/lestex/kona-node
 # OCI tags cannot contain '+': v1.37.0+k3s1 -> v1.37.0-k3s1
-TAG   := $(subst +,-,$(K3S_VERSION))
+# -r<NODE_IMAGE_REVISION>: see versions.env; internal/distro builds the same tags.
+TAG   := $(subst +,-,$(K3S_VERSION))-r$(NODE_IMAGE_REVISION)
 IMAGE := $(REPO):$(TAG)
-KUBEADM_IMAGE := $(REPO):$(KUBERNETES_VERSION)-kubeadm
+KUBEADM_IMAGE := $(REPO):$(KUBERNETES_VERSION)-kubeadm-r$(NODE_IMAGE_REVISION)
 DNS   ?= $(shell scutil --dns | awk '/nameserver\[[0-9]+\]/ && $$3 ~ /^[0-9.]+$$/ {print $$3; exit}')
 BUILD ?= container build --dns $(DNS) --cpus 4 --memory 4g
 

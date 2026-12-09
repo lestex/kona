@@ -64,7 +64,7 @@ func (Kubeadm) Name() string { return "kubeadm" }
 
 // DefaultImage implements distro.Distro.
 func (Kubeadm) DefaultImage() string {
-	return "ghcr.io/lestex/kona-node:" + version.Get("KUBERNETES_VERSION") + "-kubeadm"
+	return distro.Image(version.Get("KUBERNETES_VERSION") + "-kubeadm")
 }
 
 // NewSecrets implements distro.Distro: a non-expiring bootstrap token (kept

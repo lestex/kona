@@ -39,6 +39,15 @@ func CiliumInstallArgs(c *state.Cluster, kubeconfig, context string) []string {
 	}
 }
 
+// CiliumKernelRequires lists the kernel features Cilium needs, as installed
+// by CiliumInstallArgs, beyond what every node checks at boot (VXLAN among
+// them): the ingress/clsact qdisc its BPF programs attach to (a Cilium
+// system requirement). Nodes get them as KONA_REQUIRE and check them at
+// boot (images/node/kona-node), so a kernel without them fails there with
+// the CONFIG_ name rather than as a broken datapath later. Switching to
+// tunnelProtocol=geneve would add CONFIG_GENEVE here.
+func CiliumKernelRequires() []string { return []string{"CONFIG_NET_SCH_INGRESS"} }
+
 // CiliumStatusArgs waits until Cilium reports healthy.
 func CiliumStatusArgs(kubeconfig, context, wait string) []string {
 	return []string{"status", "--kubeconfig", kubeconfig, "--context", context, "--wait", "--wait-duration", wait}
