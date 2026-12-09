@@ -51,6 +51,10 @@ That is what lets CI publish the kernel the pin names:
 - On main, it publishes the kernel, its `.sha256` and its config as the
   GitHub release `kernel-<version>-<sha256[:12]>`. A new pin is a new
   release; an existing release is never replaced.
+- It skips the build when a change can't affect the kernel: comment or
+  blank lines in `kernel/` (a `# CONFIG_... is not set` line still counts),
+  or `versions.env` lines other than `KERNEL_VERSION` and the pin. Run it
+  by hand (workflow_dispatch) to build anyway.
 
 Users get the kernel with:
 

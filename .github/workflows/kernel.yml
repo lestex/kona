@@ -10,6 +10,11 @@
 # The release tag is kernel-<version>-<sha256[:12]> (internal/kernel), so a
 # new pin is a new release and an existing one is never replaced. It is not
 # marked latest: kona's v* releases are.
+#
+# The build takes about 8 minutes, so the changes job skips it when nothing
+# that reaches the kernel changed: comment and blank lines in kernel/ (but
+# not `# CONFIG_... is not set`, which is config), or versions.env lines
+# other than KERNEL_VERSION and the pin.
 name: kernel
 
 on:
@@ -34,7 +39,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      kernel: ${{ steps.diff.outputs.kernel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          kernel=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] &&
+             git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            changed() {
+              git diff -U0 "$BASE" HEAD -- .github/workflows/kernel.yml
+              git diff -U0 "$BASE" HEAD -- versions.env |
+                grep -E '^[+-](KERNEL_VERSION|KONA_KERNEL_SHA256_ARM64)='
+              git diff -U0 "$BASE" HEAD -- kernel |
+                grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' |
+                grep -vE '^[+-][[:space:]]*$' |
+                grep -vE '^[+-][[:space:]]*#'
+              git diff -U0 "$BASE" HEAD -- kernel |
+                grep -E '^[+-][[:space:]]*# CONFIG_'
+            }
+            changed | grep -q . || kernel=false
+          fi
+          echo "kernel=$kernel" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.kernel == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     permissions:
