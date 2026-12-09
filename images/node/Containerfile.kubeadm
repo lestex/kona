@@ -21,7 +21,7 @@ ARG ETCD_VERSION
 ARG ETCD_SHA256
 
 RUN dnf -y install --setopt=install_weak_deps=False \
-      systemd ca-certificates chrony conntrack-tools ethtool iproute iptables-nft \
+      systemd ca-certificates chrony conntrack-tools ethtool iproute iproute-tc iptables-nft \
       iputils kmod nftables procps-ng socat util-linux \
  && dnf clean all \
  && sed -i 's/^makestep .*/makestep 1 -1/' /etc/chrony.conf \
