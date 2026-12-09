@@ -479,6 +479,9 @@ func (m *Manager) ensureNode(ctx context.Context, d distro.Distro, c *state.Clus
 		vols[n.Volume] = spec.DataDir
 	}
 	env := map[string]string{"KONA_NODE_IP": fmt.Sprintf("%s/%d", n.IP, c.Network.Prefix)}
+	if c.CNI == "cilium" {
+		env["KONA_REQUIRE"] = strings.Join(cni.CiliumKernelRequires(), " ")
+	}
 	for k, v := range spec.Env {
 		env[k] = v
 	}

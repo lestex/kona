@@ -36,6 +36,7 @@ type sim struct {
 	networks   map[string]string            // name -> subnet
 	volumes    map[string]map[string]string // name -> labels
 	containers map[string]map[string]string // name -> labels
+	runs       map[string][]string          // name -> last `container run` args
 	failRun    string                       // container name whose run fails
 	notReady   bool
 	cilium     bool // cilium DaemonSet exists
@@ -103,7 +104,7 @@ func (s *sim) reportedBoot(n string) string {
 
 func newSim() *sim {
 	return &sim{networks: map[string]string{"default": "192.168.64.0/24"},
-		volumes: map[string]map[string]string{}, containers: map[string]map[string]string{},
+		volumes: map[string]map[string]string{}, containers: map[string]map[string]string{}, runs: map[string][]string{},
 		boot: map[string]string{}, reported: map[string]string{}, stopped: map[string]bool{},
 		ips: map[string]string{}}
 }
@@ -179,6 +180,7 @@ func (s *sim) runner() *execx.Fake {
 				return execx.FakeResponse{Err: &execx.Error{Stderr: "boom", Err: errors.New("exit 1")}}, true
 			}
 			s.containers[name] = labelsFrom(args)
+			s.runs[name] = args
 			return ok("")
 		case args[0] == "stop":
 			s.stopped[args[len(args)-1]] = true
@@ -294,6 +296,9 @@ func TestCreateHappyPath(t *testing.T) {
 	}
 	if _, ok := s.containers["kona-worker-2"]; !ok || s.networks["kona-kona"] != "192.168.70.0/24" {
 		t.Fatalf("sim: %+v", s)
+	}
+	if args := strings.Join(s.runs["kona-worker-2"], " "); strings.Contains(args, "KONA_REQUIRE") {
+		t.Fatalf("flannel node requires extra kernel features: %s", args)
 	}
 	kc, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".kube", "kona-kona"))
 	if err != nil || !strings.Contains(string(kc), "https://192.168.70.10:6443") {
@@ -442,6 +447,12 @@ func TestCreateWithCilium(t *testing.T) {
 	}
 	if c, _ := m.Store.Load("kona"); c.CNI != "cilium" {
 		t.Fatalf("CNI in state = %q", c.CNI)
+	}
+	// Every node checks Cilium's kernel features at boot.
+	for _, n := range []string{"kona-control-plane-1", "kona-worker-1", "kona-worker-2"} {
+		if !strings.Contains(strings.Join(s.runs[n], " "), "-e KONA_REQUIRE=CONFIG_NET_SCH_INGRESS") {
+			t.Fatalf("%s run args: %q", n, s.runs[n])
+		}
 	}
 	// Resume/idempotency: an existing DaemonSet skips the install.
 	s.cilium = true
