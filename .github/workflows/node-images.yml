@@ -6,9 +6,9 @@
 # The build args come from images/node/Makefile, the same ones a local
 # `container build` uses; only the builder is swapped (BUILD=...).
 #
-# Tags are the Kubernetes versions from versions.env, so a change to the
-# node image files republishes the same tag. kona pulls by tag; nodes that
-# already have the image keep it until it is removed from `container`.
+# Tags are the Kubernetes versions from versions.env plus
+# -r<NODE_IMAGE_REVISION>. kona never re-pulls a tag it already has, so a
+# change to the image files needs a revision bump to reach anyone.
 name: node-images
 
 on:

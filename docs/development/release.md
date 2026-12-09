@@ -79,7 +79,7 @@ uploaded (`skip_upload: auto`).
 
 ## Node images
 
-`kona create` pulls `ghcr.io/lestex/kona-node:<version>` by default.
+`kona create` pulls `ghcr.io/lestex/kona-node:<version>-r<revision>` by default.
 `.github/workflows/node-images.yml` builds both images (k3s and kubeadm)
 on GitHub's arm64 Linux runners with docker buildx. It uses the build args
 from `images/node/Makefile`, the same ones a local `container build` uses.
@@ -87,9 +87,12 @@ from `images/node/Makefile`, the same ones a local `container build` uses.
 - On a PR that touches `images/node/` or `versions.env`, it only builds.
 - On main, and on a manual run, it also pushes.
 
-The tags are the Kubernetes versions, so a change to the image files
-republishes the same tag. Nodes that already have the image keep the old
-one until it is removed from `container`.
+The tags are the Kubernetes version plus `-r<NODE_IMAGE_REVISION>` from
+`versions.env`, e.g. `v1.37.0-k3s1-r2`. `container` never re-pulls a tag it
+already has, so **bump `NODE_IMAGE_REVISION` in any PR that changes the
+image files** without changing a Kubernetes version. Otherwise main
+republishes the same tag, and machines that already have it keep the old
+image.
 
 The `kona-node` package must be **public** on GHCR, because kona pulls it
 without credentials. GHCR makes a new package private, so after the first

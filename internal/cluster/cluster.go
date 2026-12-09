@@ -113,16 +113,17 @@ func DefaultImage(distroName, k8sVersion string) string {
 	if k8sVersion == "" {
 		return img
 	}
-	repo, tag, _ := strings.Cut(img, ":")
-	switch distroName {
+	// Same revision as the pinned image: what images/node/Makefile builds
+	// with a version override.
+	switch _, tag, _ := strings.Cut(img, ":"); distroName {
 	case "k3s":
 		if !strings.HasPrefix(tag, k8sVersion+"-") {
-			tag = k8sVersion + "-k3s1"
+			img = distro.Image(k8sVersion + "-k3s1")
 		}
 	case "kubeadm":
-		tag = k8sVersion + "-kubeadm"
+		img = distro.Image(k8sVersion + "-kubeadm")
 	}
-	return repo + ":" + tag
+	return img
 }
 
 // NetworkName is the `container` network of a cluster.

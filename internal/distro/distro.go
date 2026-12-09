@@ -6,7 +6,20 @@ import (
 	"context"
 
 	"github.com/lestex/kona/internal/state"
+	"github.com/lestex/kona/internal/version"
 )
+
+// Image is the published node image for a version tag, e.g. v1.37.0-k3s1:
+// ghcr.io/lestex/kona-node:v1.37.0-k3s1-r2. The revision (NODE_IMAGE_REVISION
+// in versions.env) changes whenever the image contents do, so a new kona
+// never runs a stale image cached under the same tag. images/node/Makefile
+// builds the same tags.
+func Image(tag string) string {
+	if rev := version.Get("NODE_IMAGE_REVISION"); rev != "" {
+		tag += "-r" + rev
+	}
+	return "ghcr.io/lestex/kona-node:" + tag
+}
 
 // Execer runs a command inside a node.
 type Execer interface {
