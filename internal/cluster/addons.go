@@ -45,6 +45,7 @@ const defaultClassAnnotation = "storageclass.kubernetes.io/is-default-class"
 
 func verifyAddons(r *Report, c *state.Cluster, byKind map[string][]kubeObject) {
 	verifyStorage(r, c, byKind)
+	verifyMetrics(r, c, byKind)
 }
 
 // missingAddon reports an add-on that isn't there: a failure if the cluster
@@ -82,6 +83,23 @@ func verifyStorage(r *Report, c *state.Cluster, byKind map[string][]kubeObject) 
 		return
 	}
 	r.add(addon.Storage, CheckPass, "default StorageClass "+strings.Join(defaults, ", "), "")
+}
+
+// metricsAPI is what `kubectl top` and the HorizontalPodAutoscaler read. Its
+// Available condition means the API server got an answer from metrics-server.
+const metricsAPI = "v1beta1.metrics.k8s.io"
+
+func verifyMetrics(r *Report, c *state.Cluster, byKind map[string][]kubeObject) {
+	api, ok := findObject(byKind["APIService"], "", metricsAPI)
+	switch {
+	case !ok:
+		missingAddon(r, c, addon.Metrics, "no "+metricsAPI+" APIService")
+	case !conditionTrue(api, "Available"):
+		r.add(addon.Metrics, CheckFail, "the metrics API is not available",
+			"see `kubectl describe apiservice "+metricsAPI+"`")
+	default:
+		r.add(addon.Metrics, CheckPass, "metrics API available (kubectl top)", "")
+	}
 }
 
 func findObject(objs []kubeObject, namespace, name string) (kubeObject, bool) {

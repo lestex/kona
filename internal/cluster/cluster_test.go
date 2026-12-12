@@ -33,6 +33,10 @@ current-context: default
 
 const storageClassObj = `{"kind":"StorageClass","metadata":{"name":"local-path","annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}`
 
+func metricsObj(available string) string {
+	return fmt.Sprintf(`{"kind":"APIService","metadata":{"name":"v1beta1.metrics.k8s.io"},"status":{"conditions":[{"type":"Available","status":%q}]}}`, available)
+}
+
 func deploymentObj(name string, ready int) string {
 	return fmt.Sprintf(`{"kind":"Deployment","metadata":{"name":%q,"namespace":"kube-system"},"status":{"readyReplicas":%d}}`, name, ready)
 }
@@ -114,7 +118,7 @@ func newSim() *sim {
 	return &sim{networks: map[string]string{"default": "192.168.64.0/24"},
 		volumes: map[string]map[string]string{}, containers: map[string]map[string]string{}, runs: map[string][]string{},
 		boot: map[string]string{}, reported: map[string]string{}, stopped: map[string]bool{},
-		ips: map[string]string{}, addons: []string{storageClassObj, deploymentObj("local-path-provisioner", 1)}}
+		ips: map[string]string{}, addons: []string{storageClassObj, deploymentObj("local-path-provisioner", 1), metricsObj("True")}}
 }
 
 func labelsFrom(args []string) map[string]string {
@@ -629,7 +633,7 @@ func TestVerifyHealthyCluster(t *testing.T) {
 			t.Errorf("%s: %s %s", c.ID, c.Status, c.Detail)
 		}
 	}
-	if len(r.Checks) != 10 || r.Failed() != 0 {
+	if len(r.Checks) != 11 || r.Failed() != 0 {
 		t.Fatalf("report: %+v", r)
 	}
 }
