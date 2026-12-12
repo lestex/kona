@@ -68,7 +68,10 @@ type Cluster struct {
 	Nodes      []Node  `json:"nodes"`
 	// Registry is the cluster's kona-registry, created by the first
 	// `kona load image` (nil until then).
-	Registry  *Registry `json:"registry,omitempty"`
+	Registry *Registry `json:"registry,omitempty"`
+	// Addons are the add-ons the cluster was created with (internal/addon
+	// IDs). Older kona versions didn't record or install any.
+	Addons    []string  `json:"addons,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
