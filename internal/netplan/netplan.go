@@ -9,6 +9,7 @@
 //	.10-.19   control planes
 //	.20-.99   workers
 //	.200      registry
+//	.210-.239 LoadBalancer Services (kubeadm; k3s uses the node IPs)
 package netplan
 
 import (
@@ -32,6 +33,8 @@ const (
 	workerBase       = 20
 	workerMax        = 80
 	RegistryOffset   = 200
+	servicePoolFirst = 210
+	servicePoolLast  = 239
 )
 
 // PickSubnet returns the first candidate /24 that overlaps none of used.
@@ -90,6 +93,11 @@ func WorkerIP(subnet netip.Prefix, i int) (netip.Addr, error) {
 
 // RegistryIP returns the registry address.
 func RegistryIP(subnet netip.Prefix) netip.Addr { return offset(subnet, RegistryOffset) }
+
+// ServicePool returns the first and last address for LoadBalancer Services.
+func ServicePool(subnet netip.Prefix) (first, last netip.Addr) {
+	return offset(subnet, servicePoolFirst), offset(subnet, servicePoolLast)
+}
 
 func offset(subnet netip.Prefix, n int) netip.Addr {
 	b := subnet.Masked().Addr().As4()

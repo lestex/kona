@@ -65,7 +65,16 @@ type kubeObject struct {
 
 		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
+	Spec struct {
+		Type              string `json:"type"`
+		LoadBalancerClass string `json:"loadBalancerClass"`
+	} `json:"spec"`
 	Status struct {
+		LoadBalancer struct {
+			Ingress []struct {
+				IP string `json:"ip"`
+			} `json:"ingress"`
+		} `json:"loadBalancer"`
 		Conditions []struct {
 			Type   string `json:"type"`
 			Status string `json:"status"`
@@ -92,7 +101,7 @@ type kubeObject struct {
 }
 
 // verifyKinds are the objects verify reads, in one request.
-const verifyKinds = "nodes,pods,daemonsets,deployments,storageclasses,apiservices"
+const verifyKinds = "nodes,pods,daemonsets,deployments,storageclasses,apiservices,services"
 
 // badWaiting are container waiting reasons that never clear on their own.
 var badWaiting = map[string]bool{"CrashLoopBackOff": true, "ImagePullBackOff": true, "ErrImagePull": true,
@@ -170,7 +179,7 @@ func (m *Manager) Verify(ctx context.Context, name string) (Report, error) {
 
 	m.verifyNodes(ctx, &r, c, byKind["Node"], running)
 	m.verifyWorkloads(&r, byKind)
-	verifyAddons(&r, c, byKind)
+	verifyAddons(&r, c, d, byKind)
 	m.verifyClock(ctx, &r, c, running)
 	return r, nil
 }

@@ -76,6 +76,61 @@ func TestVerifyMetrics(t *testing.T) {
 	}
 }
 
+func TestVerifyLoadBalancer(t *testing.T) {
+	svc := func(spec, ingress string) string {
+		return `{"kind":"Service","metadata":{"name":"web","namespace":"default"},"spec":{"type":"LoadBalancer"` + spec +
+			`},"status":{"loadBalancer":{"ingress":[` + ingress + `]}}}`
+	}
+	for name, tc := range map[string]struct {
+		distro   string
+		addons   []string
+		oldState bool
+		want     string
+	}{
+		"kubeadm healthy":         {"kubeadm", []string{metalLBObj(1), svc("", `{"ip":"192.168.70.210"}`)}, false, CheckPass},
+		"kubeadm not ready":       {"kubeadm", []string{metalLBObj(0)}, false, CheckFail},
+		"kubeadm missing":         {"kubeadm", nil, false, CheckFail},
+		"older kubeadm without":   {"kubeadm", nil, true, CheckSkip},
+		"k3s has no controller":   {"k3s", nil, false, CheckPass},
+		"service without address": {"k3s", []string{svc("", "")}, false, CheckWarn},
+		"someone else's class":    {"k3s", []string{svc(`,"loadBalancerClass":"other"`, "")}, false, CheckPass},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, s := verifySetup(t)
+			s.addons = tc.addons
+			c := mustLoad(t, m, "kona")
+			c.Distro = tc.distro
+			if err := m.Store.Save(c); err != nil {
+				t.Fatal(err)
+			}
+			if tc.oldState {
+				forgetAddons(t, m)
+			}
+			if got := checks(t, m)["loadbalancer"]; got.Status != tc.want {
+				t.Errorf("loadbalancer = %s (%s), want %s", got.Status, got.Detail, tc.want)
+			}
+		})
+	}
+}
+
+// MetalLB's webhook refuses the address pool until the controller is up.
+func TestCreateRetriesLoadBalancerPool(t *testing.T) {
+	m, s, log, o := setup(t)
+	o.Distro = "kubeadm"
+	s.failApply = 3
+	if err := m.Create(context.Background(), o); err != nil {
+		t.Fatalf("Create: %v\n%s", err, log)
+	}
+	if s.failApply != 0 || !strings.Contains(log.String(), "192.168.70.210-192.168.70.239") {
+		t.Fatalf("%d failures left:\n%s", s.failApply, log)
+	}
+	s.failApply = 1 << 30
+	o.Name = "other"
+	if err := m.Create(context.Background(), o); err == nil || !strings.Contains(err.Error(), "failed calling webhook") {
+		t.Fatalf("want the webhook error, got %v", err)
+	}
+}
+
 // forgetAddons makes the cluster look like an older kona created it.
 func forgetAddons(t *testing.T, m *Manager) {
 	t.Helper()
