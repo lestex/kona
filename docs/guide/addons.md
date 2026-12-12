@@ -31,3 +31,14 @@ spec:
   k3s, `/var/lib/kona/storage` on kubeadm). It survives
   `kona stop` and `kona start`, and is gone with the node.
 - The requested size isn't enforced.
+
+## Metrics
+
+[metrics-server](https://github.com/kubernetes-sigs/metrics-server) serves
+`kubectl top nodes`, `kubectl top pods` and the CPU and memory targets of a
+HorizontalPodAutoscaler.
+
+On kubeadm it runs with `--kubelet-insecure-tls`: kubeadm's kubelets serve
+self-signed certificates, which it has no CA to check against. (k3s signs its
+kubelets' certificates with the cluster CA.) That traffic stays on the
+cluster's own network on your Mac.
