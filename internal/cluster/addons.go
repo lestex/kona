@@ -3,12 +3,15 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/lestex/kona/internal/addon"
 	"github.com/lestex/kona/internal/distro"
+	"github.com/lestex/kona/internal/netplan"
 	"github.com/lestex/kona/internal/state"
 )
 
@@ -30,6 +33,32 @@ func (m *Manager) installAddons(ctx context.Context, d distro.Distro, c *state.C
 	return nil
 }
 
+// configureLoadBalancer gives MetalLB the cluster's Service addresses. Its
+// webhook must be up to accept them, so this retries until deadline.
+func (m *Manager) configureLoadBalancer(ctx context.Context, d distro.Distro, c *state.Cluster, deadline time.Time) error {
+	if d.BundlesAddons() || !slices.Contains(c.Addons, addon.LoadBalancer) {
+		return nil
+	}
+	subnet, err := netip.ParsePrefix(c.Network.Subnet)
+	if err != nil {
+		return err
+	}
+	first, last := netplan.ServicePool(subnet)
+	m.logf("• Configuring LoadBalancer Services on %s-%s", first, last)
+	for {
+		err := m.apply(ctx, d, c, addon.LoadBalancerPool(first.String(), last.String()))
+		if err == nil {
+			return nil
+		}
+		if !m.Now().Before(deadline) {
+			return fmt.Errorf("configure MetalLB before --wait expired (see `kubectl -n metallb-system get pods`): %w", err)
+		}
+		if err := m.Sleep(ctx, pollInterval); err != nil {
+			return err
+		}
+	}
+}
+
 // apply runs `kubectl apply` with manifest on the first control plane.
 func (m *Manager) apply(ctx context.Context, d distro.Distro, c *state.Cluster, manifest []byte) error {
 	cmd, err := addon.ApplyCommand(d.Kubectl(), manifest)
@@ -43,9 +72,10 @@ func (m *Manager) apply(ctx context.Context, d distro.Distro, c *state.Cluster, 
 // defaultClassAnnotation marks the StorageClass of PVCs that name none.
 const defaultClassAnnotation = "storageclass.kubernetes.io/is-default-class"
 
-func verifyAddons(r *Report, c *state.Cluster, byKind map[string][]kubeObject) {
+func verifyAddons(r *Report, c *state.Cluster, d distro.Distro, byKind map[string][]kubeObject) {
 	verifyStorage(r, c, byKind)
 	verifyMetrics(r, c, byKind)
+	verifyLoadBalancer(r, c, d, byKind)
 }
 
 // missingAddon reports an add-on that isn't there: a failure if the cluster
@@ -100,6 +130,45 @@ func verifyMetrics(r *Report, c *state.Cluster, byKind map[string][]kubeObject) 
 	default:
 		r.add(addon.Metrics, CheckPass, "metrics API available (kubectl top)", "")
 	}
+}
+
+// verifyLoadBalancer checks what assigns addresses to LoadBalancer Services:
+// MetalLB on kubeadm; on k3s its ServiceLB, which runs inside k3s itself. The
+// speakers and ServiceLB's per-Service pods are DaemonSets, checked as such.
+func verifyLoadBalancer(r *Report, c *state.Cluster, d distro.Distro, byKind map[string][]kubeObject) {
+	name := "ServiceLB (part of k3s)"
+	if !d.BundlesAddons() {
+		name = "MetalLB"
+		dep, ok := findObject(byKind["Deployment"], "metallb-system", "controller")
+		if !ok {
+			missingAddon(r, c, addon.LoadBalancer, "no metallb-system/controller Deployment")
+			return
+		}
+		if dep.Status.ReadyReplicas < 1 {
+			r.add(addon.LoadBalancer, CheckFail, "the MetalLB controller has no ready replica",
+				"see `kubectl -n metallb-system logs deploy/controller`")
+			return
+		}
+	}
+	served := 0
+	var pending []string
+	for _, s := range byKind["Service"] {
+		if s.Spec.Type != "LoadBalancer" || s.Spec.LoadBalancerClass != "" {
+			continue
+		}
+		if len(s.Status.LoadBalancer.Ingress) == 0 {
+			pending = append(pending, s.Metadata.Namespace+"/"+s.Metadata.Name)
+			continue
+		}
+		served++
+	}
+	if len(pending) > 0 {
+		// Often the Service's own problem (a port in use), so no failure.
+		sort.Strings(pending)
+		r.add(addon.LoadBalancer, CheckWarn, "no address yet: "+strings.Join(pending, ", "), "see `kubectl -n <namespace> describe service <name>`")
+		return
+	}
+	r.add(addon.LoadBalancer, CheckPass, fmt.Sprintf("%s, %d Service(s) with an address", name, served), "")
 }
 
 func findObject(objs []kubeObject, namespace, name string) (kubeObject, bool) {
