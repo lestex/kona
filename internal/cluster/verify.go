@@ -92,7 +92,7 @@ type kubeObject struct {
 }
 
 // verifyKinds are the objects verify reads, in one request.
-const verifyKinds = "nodes,pods,daemonsets,deployments,storageclasses"
+const verifyKinds = "nodes,pods,daemonsets,deployments,storageclasses,apiservices"
 
 // badWaiting are container waiting reasons that never clear on their own.
 var badWaiting = map[string]bool{"CrashLoopBackOff": true, "ImagePullBackOff": true, "ErrImagePull": true,

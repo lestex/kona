@@ -15,6 +15,7 @@ import (
 // cluster`.
 const (
 	Storage = "storage"
+	Metrics = "metrics"
 )
 
 // Addon is one add-on and the manifest that installs it.
@@ -28,10 +29,14 @@ type Addon struct {
 //go:embed manifests/local-path.yaml
 var localPath []byte
 
+//go:embed manifests/metrics-server.yaml
+var metricsServer []byte
+
 // All returns every add-on in install order.
 func All() []Addon {
 	return []Addon{
 		{ID: Storage, Name: "local-path-provisioner", Manifest: localPath},
+		{ID: Metrics, Name: "metrics-server", Manifest: metricsServer},
 	}
 }
 

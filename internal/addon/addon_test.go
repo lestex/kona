@@ -20,6 +20,7 @@ func TestImagesMatchVersionsEnv(t *testing.T) {
 		image, pin string
 	}{
 		{localPath, "docker.io/rancher/local-path-provisioner", "LOCAL_PATH_VERSION"},
+		{metricsServer, "registry.k8s.io/metrics-server/metrics-server", "METRICS_SERVER_VERSION"},
 	} {
 		v := regexp.MustCompile(`(?m)^` + tc.pin + `=(.+)$`).FindSubmatch(env)
 		if v == nil {
