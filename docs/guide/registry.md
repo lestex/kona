@@ -1,7 +1,7 @@
 ---
 title: "Loading images: kona-registry"
 linkTitle: "Loading images"
-weight: 4
+weight: 5
 aliases: ["/registry/"]
 ---
 ```

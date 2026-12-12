@@ -15,7 +15,7 @@ inside the node VM.
 | Kubernetes | v1.37.0+k3s1 | v1.37.1 |
 | Create time, 1 CP + 2 workers | **12.7 s** (measured on 1.37, [gates.md](../design/gates.md)) | **49 s** (measured on 1.37; includes pulling control-plane images and flannel) |
 | Datastore | single server: SQLite (kine) on the control plane's block volume. HA (`--control-planes 3`): embedded etcd on that volume | etcd static pod, data at `/var/lib/etcd/data` on the block volume. `etcdctl check perf`: PASS, 150 writes/s, slowest request 26 ms (etcd 3.7.0) |
-| Bundled add-ons | CoreDNS, local-path-provisioner, metrics-server, ServiceLB (traefik disabled by kona), flannel | CoreDNS and kube-proxy; kona applies flannel v0.28.9 (embedded manifest) |
+| Bundled add-ons | CoreDNS, local-path-provisioner, metrics-server, ServiceLB (traefik disabled by kona), flannel | CoreDNS and kube-proxy; kona applies flannel v0.28.9 and the add-ons k3s has ([Add-ons](addons.md)) |
 | Fidelity to upstream | Upstream Kubernetes, packaged differently (k3s flags, kine, single process) | Closest to how production clusters are built (static pods, kubeadm config, separate components) |
 | Memory at idle, per node | lower: one process | higher: separate apiserver, controller-manager, scheduler, and etcd on the CP |
 

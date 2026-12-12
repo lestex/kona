@@ -42,6 +42,7 @@ start, and verify passed about 45 s later. `start` took 69 s in total.
 | `pods` | A kube-system or kona-system pod is not Running/Succeeded, is Running but not Ready, or waits in CrashLoopBackOff / image-pull / config errors. |
 | `daemonsets` | Any DaemonSet (CNI, kube-proxy) has fewer ready pods than scheduled. |
 | `dns` | `kube-system/coredns` has no ready replica. |
+| `storage` | `kube-system/local-path-provisioner` is missing or has no ready replica. Warns when no StorageClass is the default. Skipped on clusters an older kona made without it. |
 | `clock` | Warns (doesn't fail) when a guest clock is more than 1 s off the host. |
 
 `kona verify cluster` prints one line per check (`PASS`, `WARN`, `FAIL` or
