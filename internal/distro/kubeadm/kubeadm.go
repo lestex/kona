@@ -312,3 +312,6 @@ func (Kubeadm) Kubectl(args ...string) []string {
 // RegistryHostsDir implements distro.Distro (config_path in the image's
 // /etc/containerd/config.toml).
 func (Kubeadm) RegistryHostsDir() string { return "/etc/containerd/certs.d" }
+
+// BundlesAddons implements distro.Distro: upstream kubeadm has none.
+func (Kubeadm) BundlesAddons() bool { return false }

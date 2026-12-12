@@ -31,6 +31,12 @@ contexts: [{name: default, context: {cluster: default, user: default}}]
 current-context: default
 `
 
+const storageClassObj = `{"kind":"StorageClass","metadata":{"name":"local-path","annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}`
+
+func deploymentObj(name string, ready int) string {
+	return fmt.Sprintf(`{"kind":"Deployment","metadata":{"name":%q,"namespace":"kube-system"},"status":{"readyReplicas":%d}}`, name, ready)
+}
+
 // sim is an in-memory `container` CLI.
 type sim struct {
 	networks   map[string]string            // name -> subnet
@@ -52,10 +58,11 @@ type sim struct {
 	ips                           map[string]string
 	clock                         string // guest `date +%s.%N`
 	crashPod, dsNotReady, apiDown bool
-	unhealthy                     int // polls a DaemonSet stays not ready
+	addons                        []string // add-on objects, as JSON
+	unhealthy                     int      // polls a DaemonSet stays not ready
 }
 
-// objects answers `kubectl get nodes,pods,daemonsets,deployments -A -o json`.
+// objects answers `kubectl get <verifyKinds> -A -o json`.
 func (s *sim) objects(names []string) string {
 	var items []string
 	for _, n := range names {
@@ -80,6 +87,7 @@ func (s *sim) objects(names []string) string {
 	items = append(items, pod,
 		fmt.Sprintf(`{"kind":"DaemonSet","metadata":{"name":"cilium","namespace":"kube-system"},"status":{"desiredNumberScheduled":%d,"numberReady":%d}}`, len(names), ready),
 		`{"kind":"Deployment","metadata":{"name":"coredns","namespace":"kube-system"},"status":{"readyReplicas":1}}`)
+	items = append(items, s.addons...)
 	return `{"items":[` + strings.Join(items, ",") + `]}`
 }
 
@@ -106,7 +114,7 @@ func newSim() *sim {
 	return &sim{networks: map[string]string{"default": "192.168.64.0/24"},
 		volumes: map[string]map[string]string{}, containers: map[string]map[string]string{}, runs: map[string][]string{},
 		boot: map[string]string{}, reported: map[string]string{}, stopped: map[string]bool{},
-		ips: map[string]string{}}
+		ips: map[string]string{}, addons: []string{storageClassObj, deploymentObj("local-path-provisioner", 1)}}
 }
 
 func labelsFrom(args []string) map[string]string {
@@ -202,7 +210,7 @@ func (s *sim) runner() *execx.Fake {
 					return execx.FakeResponse{Err: &execx.Error{Stderr: "connection refused", Err: errors.New("exit 1")}}, true
 				}
 				return ok("ok")
-			case strings.HasSuffix(cmd, "get nodes,pods,daemonsets,deployments -A -o json"):
+			case strings.HasSuffix(cmd, "get "+verifyKinds+" -A -o json"):
 				var names []string
 				for n := range s.containers {
 					names = append(names, n)
@@ -621,7 +629,7 @@ func TestVerifyHealthyCluster(t *testing.T) {
 			t.Errorf("%s: %s %s", c.ID, c.Status, c.Detail)
 		}
 	}
-	if len(r.Checks) != 9 || r.Failed() != 0 {
+	if len(r.Checks) != 10 || r.Failed() != 0 {
 		t.Fatalf("report: %+v", r)
 	}
 }

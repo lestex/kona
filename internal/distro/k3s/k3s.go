@@ -134,3 +134,6 @@ func (K3s) Kubectl(args ...string) []string {
 // here only from /etc/rancher/k3s/registries.yaml, which kona doesn't
 // write, so files kona puts here survive k3s restarts.
 func (K3s) RegistryHostsDir() string { return "/var/lib/rancher/k3s/agent/etc/containerd/certs.d" }
+
+// BundlesAddons implements distro.Distro: k3s deploys them itself.
+func (K3s) BundlesAddons() bool { return true }

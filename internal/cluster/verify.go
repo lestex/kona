@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lestex/kona/internal/addon"
 	"github.com/lestex/kona/internal/runtime/container"
 	"github.com/lestex/kona/internal/state"
 )
@@ -61,6 +62,8 @@ type kubeObject struct {
 	Metadata struct {
 		Name      string `json:"name"`
 		Namespace string `json:"namespace"`
+
+		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
 	Status struct {
 		Conditions []struct {
@@ -87,6 +90,9 @@ type kubeObject struct {
 		ReadyReplicas          int `json:"readyReplicas"`
 	} `json:"status"`
 }
+
+// verifyKinds are the objects verify reads, in one request.
+const verifyKinds = "nodes,pods,daemonsets,deployments,storageclasses"
 
 // badWaiting are container waiting reasons that never clear on their own.
 var badWaiting = map[string]bool{"CrashLoopBackOff": true, "ImagePullBackOff": true, "ErrImagePull": true,
@@ -139,7 +145,7 @@ func (m *Manager) Verify(ctx context.Context, name string) (Report, error) {
 	}
 	if _, err := m.Container.Exec(ctx, cp.Name, d.Kubectl("get", "--raw", "/readyz")...); err != nil {
 		r.add("api", CheckFail, "readyz: "+lastLine(err), "see `container logs "+cp.Name+"`")
-		for _, id := range []string{"nodes", "pods", "daemonsets", "dns"} {
+		for _, id := range append([]string{"nodes", "pods", "daemonsets", "dns"}, addon.IDs()...) {
 			r.add(id, CheckSkip, "API not ready", "")
 		}
 		r.add("clock", CheckSkip, "API not ready", "")
@@ -147,7 +153,7 @@ func (m *Manager) Verify(ctx context.Context, name string) (Report, error) {
 	}
 	r.add("api", CheckPass, "readyz ok", "")
 
-	out, err := m.Container.Exec(ctx, cp.Name, d.Kubectl("get", "nodes,pods,daemonsets,deployments", "-A", "-o", "json")...)
+	out, err := m.Container.Exec(ctx, cp.Name, d.Kubectl("get", verifyKinds, "-A", "-o", "json")...)
 	if err != nil {
 		return r, fmt.Errorf("list cluster objects: %w", err)
 	}
@@ -164,6 +170,7 @@ func (m *Manager) Verify(ctx context.Context, name string) (Report, error) {
 
 	m.verifyNodes(ctx, &r, c, byKind["Node"], running)
 	m.verifyWorkloads(&r, byKind)
+	verifyAddons(&r, c, byKind)
 	m.verifyClock(ctx, &r, c, running)
 	return r, nil
 }

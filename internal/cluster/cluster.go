@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lestex/kona/internal/addon"
 	"github.com/lestex/kona/internal/cni"
 	"github.com/lestex/kona/internal/distro"
 	"github.com/lestex/kona/internal/distro/k3s"
@@ -202,6 +203,9 @@ func (m *Manager) Create(ctx context.Context, o CreateOptions) (err error) {
 			return err
 		}
 	}
+	if err := m.installAddons(ctx, d, c); err != nil {
+		return err
+	}
 	for _, n := range cps[1:] { // etcd members join one at a time
 		if err := m.ensureNode(ctx, d, c, n, secrets, existing); err != nil {
 			return err
@@ -298,6 +302,7 @@ func (m *Manager) plan(ctx context.Context, o CreateOptions) (*state.Cluster, er
 		Image: o.Image, Kernel: o.Kernel, DNS: o.DNS, Phase: state.PhaseCreating,
 		Network: state.Network{Name: NetworkName(o.Name), Subnet: subnet.String(),
 			Gateway: netplan.Gateway(subnet).String(), Prefix: netplan.Prefix},
+		Addons:    addon.IDs(),
 		CreatedAt: m.Now().UTC(),
 	}
 	add := func(role string, i int, ip netip.Addr, volume bool) {
