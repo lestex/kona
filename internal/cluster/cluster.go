@@ -231,6 +231,9 @@ func (m *Manager) Create(ctx context.Context, o CreateOptions) (err error) {
 			return err
 		}
 	}
+	if err := m.configureLoadBalancer(ctx, d, c, deadline); err != nil {
+		return err
+	}
 	path, err := m.WriteKubeconfig(ctx, c)
 	if err != nil {
 		return err

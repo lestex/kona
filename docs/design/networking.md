@@ -36,6 +36,13 @@ flowchart LR
   kubeadm: `--apiserver-advertise-address <ip>`.
 - **Node↔node**: direct L2 on the cluster's vmnet bridge, with no
   encapsulation other than the CNI's.
+- **Service addresses** (kubeadm): MetalLB hands out `.210`-`.239` and the
+  node it picks answers ARP for them. vmnet delivers any address a VM
+  answers for, not just the one `container` assigned (measured 2026-12-11:
+  an extra IP added to a worker, then moved to the control plane, answered
+  from the host both times). When a worker announcing a Service was stopped
+  with `container stop`, the control plane took the address over without a
+  failed request; a hard kill wasn't tested.
 - **MTU**: the underlay is 1500 (finding 6). flannel and Cilium pick their
   VXLAN MTU (1450) from it.
 - **API server from the host**: `https://<control-plane static IP>:6443`,

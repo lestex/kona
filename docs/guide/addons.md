@@ -4,8 +4,8 @@ linkTitle: "Add-ons"
 weight: 4
 ---
 Both distros come with the same add-ons. k3s bundles them; on kubeadm, kona
-installs the versions k3s ships (`versions.env`, manifests in
-`internal/addon/manifests`). `kona verify cluster` checks each one.
+installs the versions k3s ships, and MetalLB for LoadBalancer Services
+(`versions.env`, manifests in `internal/addon/manifests`). `kona verify cluster` checks each one.
 
 kubeadm clusters made by an older kona don't have them, and `verify` skips
 the checks there. Recreate the cluster to get them.
@@ -42,3 +42,30 @@ On kubeadm it runs with `--kubelet-insecure-tls`: kubeadm's kubelets serve
 self-signed certificates, which it has no CA to check against. (k3s signs its
 kubelets' certificates with the cluster CA.) That traffic stays on the
 cluster's own network on your Mac.
+
+## LoadBalancer Services
+
+A Service with `type: LoadBalancer` gets an address you can open from your
+Mac, with no port forwarding:
+
+```sh
+kubectl expose deployment web --type=LoadBalancer --port=80
+kubectl get service web      # EXTERNAL-IP
+```
+
+The two distros do it differently:
+
+| | k3s: ServiceLB | kubeadm: [MetalLB](https://metallb.io) |
+|---|---|---|
+| Address | every node's own IP | one address per Service, from `.210`-`.239` of the cluster's subnet |
+| Same port on two Services | the second one stays pending | fine |
+| When a node stops | use another node's IP | another node takes the address over |
+| How | a pod on each node holding the port; part of the k3s binary | a speaker on each node answers ARP for the address |
+
+Both work with flannel and with Cilium. `verify` warns about Services that
+have no address, and leaves out those with their own `loadBalancerClass`.
+
+One limit applies to both: uploads of about 1 MiB or more from *another
+`container` VM* on the cluster's network stall. From the Mac and from pods
+they work. See
+[vmnet TSO super-frames](../reference/failure-modes.md#vmnet-tso-super-frames).

@@ -37,6 +37,10 @@ func metricsObj(available string) string {
 	return fmt.Sprintf(`{"kind":"APIService","metadata":{"name":"v1beta1.metrics.k8s.io"},"status":{"conditions":[{"type":"Available","status":%q}]}}`, available)
 }
 
+func metalLBObj(ready int) string {
+	return strings.Replace(deploymentObj("controller", ready), "kube-system", "metallb-system", 1)
+}
+
 func deploymentObj(name string, ready int) string {
 	return fmt.Sprintf(`{"kind":"Deployment","metadata":{"name":%q,"namespace":"kube-system"},"status":{"readyReplicas":%d}}`, name, ready)
 }
@@ -47,6 +51,7 @@ type sim struct {
 	volumes    map[string]map[string]string // name -> labels
 	containers map[string]map[string]string // name -> labels
 	runs       map[string][]string          // name -> last `container run` args
+	failApply  int                          // times applying the MetalLB pool fails
 	failRun    string                       // container name whose run fails
 	notReady   bool
 	cilium     bool // cilium DaemonSet exists
@@ -118,7 +123,7 @@ func newSim() *sim {
 	return &sim{networks: map[string]string{"default": "192.168.64.0/24"},
 		volumes: map[string]map[string]string{}, containers: map[string]map[string]string{}, runs: map[string][]string{},
 		boot: map[string]string{}, reported: map[string]string{}, stopped: map[string]bool{},
-		ips: map[string]string{}, addons: []string{storageClassObj, deploymentObj("local-path-provisioner", 1), metricsObj("True")}}
+		ips: map[string]string{}, addons: []string{storageClassObj, deploymentObj("local-path-provisioner", 1), metricsObj("True"), metalLBObj(1)}}
 }
 
 func labelsFrom(args []string) map[string]string {
@@ -209,6 +214,9 @@ func (s *sim) runner() *execx.Fake {
 		case args[0] == "exec":
 			cmd := strings.Join(args[2:], " ")
 			switch {
+			case s.failApply > 0 && strings.HasSuffix(cmd, "apply -f -") && len(cmd) < 1000: // the MetalLB pool
+				s.failApply--
+				return execx.FakeResponse{Err: &execx.Error{Stderr: "failed calling webhook", Err: errors.New("exit 1")}}, true
 			case strings.HasSuffix(cmd, "get --raw /readyz"):
 				if s.apiDown {
 					return execx.FakeResponse{Err: &execx.Error{Stderr: "connection refused", Err: errors.New("exit 1")}}, true
@@ -633,7 +641,7 @@ func TestVerifyHealthyCluster(t *testing.T) {
 			t.Errorf("%s: %s %s", c.ID, c.Status, c.Detail)
 		}
 	}
-	if len(r.Checks) != 11 || r.Failed() != 0 {
+	if len(r.Checks) != 12 || r.Failed() != 0 {
 		t.Fatalf("report: %+v", r)
 	}
 }
