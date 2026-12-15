@@ -117,9 +117,28 @@ func (k Kubeadm) Bootstrap(ctx context.Context, x distro.Execer, c *state.Cluste
 	if first {
 		done = AdminKubeconfigPath
 	}
-	if _, err := x.Exec(ctx, n.Name, "test", "-f", done); err == nil {
-		return nil // already initialized/joined (resume)
+	if _, err := x.Exec(ctx, n.Name, "test", "-f", done); err != nil {
+		if err := k.initOrJoin(ctx, x, c, n, s, first); err != nil {
+			return err
+		}
 	}
+	// Flannel is applied even when the node was already initialized: a
+	// create that stopped between `kubeadm init` and this step resumes here.
+	if first && c.CNI != "cilium" {
+		if err := writeFile(ctx, x, n.Name, "/etc/kubernetes/kona-flannel.yml", flannelManifest); err != nil {
+			return err
+		}
+		if out, err := x.Exec(ctx, n.Name, Kubeadm{}.Kubectl("apply", "-f", "/etc/kubernetes/kona-flannel.yml")...); err != nil {
+			return fmt.Errorf("apply flannel: %w\n%s", err, out)
+		}
+	}
+	return nil
+}
+
+// initOrJoin runs `kubeadm init` on the first control plane and `kubeadm
+// join` on the other nodes.
+func (Kubeadm) initOrJoin(ctx context.Context, x distro.Execer, c *state.Cluster, n state.Node, s distro.Secrets, first bool) error {
+	cps := c.ControlPlanes()
 	var cfg []byte
 	var err error
 	var cmd []string
@@ -146,14 +165,6 @@ func (k Kubeadm) Bootstrap(ctx context.Context, x distro.Execer, c *state.Cluste
 	}
 	if out, err := x.Exec(ctx, n.Name, cmd...); err != nil {
 		return fmt.Errorf("%s on %s: %w\n%s", strings.Join(cmd[:2], " "), n.Name, err, out)
-	}
-	if first && c.CNI != "cilium" {
-		if err := writeFile(ctx, x, n.Name, "/etc/kubernetes/kona-flannel.yml", flannelManifest); err != nil {
-			return err
-		}
-		if _, err := x.Exec(ctx, n.Name, Kubeadm{}.Kubectl("apply", "-f", "/etc/kubernetes/kona-flannel.yml")...); err != nil {
-			return fmt.Errorf("apply flannel: %w", err)
-		}
 	}
 	return nil
 }

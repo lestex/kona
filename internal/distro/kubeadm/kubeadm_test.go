@@ -135,9 +135,13 @@ func TestBootstrapInitThenIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, call := range x.calls {
-		if strings.Contains(call, "kubeadm") {
+		if strings.Contains(call, "kubeadm init") {
 			t.Fatalf("re-ran kubeadm on an initialized node: %s", call)
 		}
+	}
+	// A create that stopped after `kubeadm init` still gets flannel on resume.
+	if !strings.Contains(strings.Join(x.calls, "\n"), "apply -f /etc/kubernetes/kona-flannel.yml") {
+		t.Fatalf("flannel not applied on resume:\n%s", strings.Join(x.calls, "\n"))
 	}
 }
 
