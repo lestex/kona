@@ -4,6 +4,32 @@ Every release, newest first. Generated from the commit log by
 [git-cliff](https://git-cliff.org); run `make changelog` rather than
 editing this file by hand.
 
+## 0.2.0 - 2026-12-16
+
+- Release re-runs replace their assets
+- Tap token and re-runs in release doc
+- Ci badge at the top of readme
+- Docs live at alarin.dev/kona
+- Docs in sections, with front matter
+- Doc paths in code
+- Hugo site with hextra
+- Docs build with hugo
+- Require container 1.7.1
+- Cli surface captured from container 1.7.1
+- Skip the kernel build for comment-only changes
+- Mit license
+- License in release archives and readme
+- Node image revision in tag
+- Tc in node images
+- Cilium nodes check clsact at boot
+- Storage on kubeadm, checked by verify on both distros
+- Add-ons page
+- Metrics-server on kubeadm, checked by verify on both distros
+- Metrics in the add-ons page
+- Metallb on kubeadm, loadbalancer check on both distros
+- Loadbalancer services in the docs
+- Kubeadm applies flannel again when a create resumes
+
 ## 0.1.0 - 2026-11-09
 
 - Init scaffold
@@ -131,3 +157,4 @@ editing this file by hand.
 - Docs workflow
 - Readme
 - Cask homepage is the docs site
+- Changelog for v0.1.0
