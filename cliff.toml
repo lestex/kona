@@ -14,7 +14,6 @@ header = """
 Every release, newest first. Generated from the commit log by
 [git-cliff](https://git-cliff.org); run `make changelog` rather than
 editing this file by hand.
-
 """
 
 body = """
@@ -29,6 +28,11 @@ body = """
 """
 
 trim = true
+# Trimming also drops the blank line that separates one release from the
+# next, so each release starts with one. The header leaves out its own.
+postprocessors = [
+  { pattern = '\A## ', replace = "\n## " },
+]
 
 [git]
 conventional_commits = false
