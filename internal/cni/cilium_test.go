@@ -12,7 +12,7 @@ func TestCiliumInstallArgs(t *testing.T) {
 		{Name: "kona-control-plane-1", Role: state.RoleControlPlane, IP: "192.168.70.10"}}}
 	a := strings.Join(CiliumInstallArgs(c, "/kc", "kona-kona"), " ")
 	for _, want := range []string{"install --kubeconfig /kc --context kona-kona", "kubeProxyReplacement=true",
-		"k8sServiceHost=192.168.70.10", "routingMode=tunnel", "tunnelProtocol=vxlan", "hubble.relay.enabled=true"} {
+		"k8sServiceHost=192.168.70.10", "routingMode=tunnel", "tunnelProtocol=vxlan", "bpf.masquerade=true", "hubble.relay.enabled=true"} {
 		if !strings.Contains(a, want) {
 			t.Errorf("missing %q in %s", want, a)
 		}
