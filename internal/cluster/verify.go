@@ -63,11 +63,13 @@ type kubeObject struct {
 		Name      string `json:"name"`
 		Namespace string `json:"namespace"`
 
+		Labels      map[string]string `json:"labels"`
 		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
 	Spec struct {
 		Type              string `json:"type"`
 		LoadBalancerClass string `json:"loadBalancerClass"`
+		NodeName          string `json:"nodeName"`
 	} `json:"spec"`
 	Status struct {
 		LoadBalancer struct {
@@ -180,6 +182,7 @@ func (m *Manager) Verify(ctx context.Context, name string) (Report, error) {
 	m.verifyNodes(ctx, &r, c, byKind["Node"], running)
 	m.verifyWorkloads(&r, byKind)
 	verifyAddons(&r, c, d, byKind)
+	m.verifyUploads(ctx, &r, c, d, byKind["Pod"])
 	m.verifyClock(ctx, &r, c, running)
 	return r, nil
 }
