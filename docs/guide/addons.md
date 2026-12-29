@@ -65,7 +65,9 @@ The two distros do it differently:
 Both work with flannel and with Cilium. `verify` warns about Services that
 have no address, and leaves out those with their own `loadBalancerClass`.
 
-On flannel clusters, uploads of about 1 MiB or more from *another
-`container` VM* on the cluster's network stall. From the Mac and from pods
-they work, and on Cilium clusters they work from anywhere. See
-[vmnet TSO super-frames](../reference/failure-modes.md#vmnet-tso-super-frames).
+Uploads from *another `container` VM* on the cluster's network need help
+on every node, because of a vmnet bug
+([vmnet TSO super-frames](../reference/failure-modes.md#vmnet-tso-super-frames)).
+On Cilium clusters eBPF host routing handles them. On flannel clusters
+`kona-edge-proxy` on each node takes them and opens a new connection to the
+Service, so the pod sees the node's address as the client's.

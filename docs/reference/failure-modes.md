@@ -120,8 +120,30 @@ kernel that doesn't offer `GUEST_TSO4`/`TSO6` it refuses the driver
   `container` VM, to a NodePort on either node and to a MetalLB address.
   Cilium falls back to legacy host routing when the kernel lacks something
   it needs. `kona verify cluster` warns about that in its `uploads` check.
-- **flannel (kube-proxy):** not handled yet. Every forward goes through
-  `ip_forward`.
+- **flannel (kube-proxy):** every forward goes through `ip_forward`, so
+  each node runs `kona-edge-proxy` (`images/node/edge-proxy`). PREROUTING
+  sends TCP that arrives on `eth0` from anything but the gateway, for the
+  NodePort range or a LoadBalancer address, to the proxy. There it is
+  delivered locally, which works. The proxy opens a new connection to the
+  original destination from the node, and kube-proxy routes that one to a
+  pod as usual. The Mac's traffic isn't redirected: it arrives segmented
+  and keeps its source address. LoadBalancer addresses come from a
+  Service watch with the kubelet's own credentials.
+
+  The new connection's MSS is clamped to 1200. Its destination is the
+  node's own address or one routed on `eth0`, so the kernel sizes segments
+  for that route, larger than the pod network takes (path MTU 1400 to a
+  pod on another node, measured). Without the clamp, the first connection
+  to a pod stalled after 6990 bytes on two fresh k3s clusters, until path
+  MTU discovery caught up.
+
+  Measured from a `container` VM, 8 MiB each, on fresh 1+1 clusters: k3s,
+  NodePort on both nodes and the ServiceLB address on both, 12/12; kubeadm,
+  NodePort on both nodes and the MetalLB address, 9/9; both again 12/12 and
+  9/9 after `kona stop` and `kona start`. Uploads from the Mac, from pods
+  and from another node work too. The pod sees the node as the client,
+  which kube-proxy's SNAT already did for most NodePort traffic. Pods with
+  a `hostPort` aren't covered.
 
 Turning off TSO on the client VM (`ethtool -K eth0 tso off`) also fixes it,
 but only for VMs you control.
