@@ -2,7 +2,17 @@
 # upstream containerd/runc/CNI plugins and kubelet/kubeadm/kubectl. Same
 # Fedora base as the k3s image. Every artifact is pinned by sha256 from
 # versions.env (hack/pin-checksums.sh).
+ARG GOLANG_VERSION
+ARG GOLANG_DIGEST
 ARG FEDORA_DIGEST
+
+# kona-edge-proxy: keeps large uploads from other `container` VMs working
+# on flannel nodes (edge-proxy/main.go). Standard library only.
+FROM docker.io/library/golang:${GOLANG_VERSION}-alpine@${GOLANG_DIGEST} AS edge-proxy
+WORKDIR /src
+COPY edge-proxy/ .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags=-s -o /kona-edge-proxy .
+
 FROM docker.io/library/fedora:44@${FEDORA_DIGEST}
 
 ARG KUBERNETES_VERSION
@@ -54,6 +64,7 @@ COPY kubeadm/ /
 RUN systemctl enable containerd kubelet \
  && printf 'runtime-endpoint: unix:///run/containerd/containerd.sock\n' > /etc/crictl.yaml
 
+COPY --from=edge-proxy /kona-edge-proxy /usr/local/bin/
 COPY kona-node /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/kona-node
 ENV KONA_INIT=systemd container=oci

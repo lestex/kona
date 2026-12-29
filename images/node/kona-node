@@ -7,6 +7,9 @@
 #                    a different one on every run, from anywhere in the
 #                    subnet, so it can be another node's static address.
 #   KONA_REQUIRE     space-separated kernel features to verify at boot.
+#   KONA_EDGE_PROXY  "1" (flannel clusters): run kona-edge-proxy, which
+#                    keeps large uploads from other `container` VMs to
+#                    NodePorts and LoadBalancers working.
 #   KONA_INIT        "systemd" (kubeadm image): exec /sbin/init as PID 1.
 #                    Otherwise the arguments are the k3s command line.
 set -euo pipefail
@@ -93,6 +96,14 @@ sysctl -qw fs.inotify.max_user_instances=1024
 sysctl -qw fs.inotify.max_user_watches=524288
 
 if [ "${KONA_INIT:-}" = systemd ]; then
+  # The VM's disk outlives a restart, so the unit is switched on or off on
+  # every boot.
+  wants=/etc/systemd/system/multi-user.target.wants/kona-edge-proxy.service
+  if [ "${KONA_EDGE_PROXY:-}" = 1 ]; then
+    ln -sf /etc/systemd/system/kona-edge-proxy.service "$wants"
+  else
+    rm -f "$wants"
+  fi
   # kubelet reads the node IP from here (10-kubeadm.conf drop-in).
   if [ -n "${KONA_NODE_IP:-}" ]; then
     echo "KUBELET_EXTRA_ARGS=--node-ip=${KONA_NODE_IP%/*}" > /etc/default/kubelet
@@ -102,6 +113,14 @@ fi
 
 # Guest clocks stop while the host sleeps; chrony steps them back.
 chronyd -f /etc/chrony.conf >/dev/null 2>&1 || log "chronyd failed to start"
+
+if [ "${KONA_EDGE_PROXY:-}" = 1 ]; then
+  # Restarted if it exits; it waits for the kubelet's kubeconfig itself.
+  (while :; do
+    /usr/local/bin/kona-edge-proxy --kubeconfig /var/lib/rancher/k3s/agent/kubelet.kubeconfig
+    sleep 1
+  done) >>/var/log/kona-edge-proxy.log 2>&1 &
+fi
 
 mkdir -p /var/lib/rancher/k3s/server/db
 exec /usr/local/bin/k3s "$@"

@@ -12,13 +12,17 @@ KUBEADM_IMAGE := $(REPO):$(KUBERNETES_VERSION)-kubeadm-r$(NODE_IMAGE_REVISION)
 DNS   ?= $(shell scutil --dns | awk '/nameserver\[[0-9]+\]/ && $$3 ~ /^[0-9.]+$$/ {print $$3; exit}')
 BUILD ?= container build --dns $(DNS) --cpus 4 --memory 4g
 
-K3S_ARGS := \
+GO_ARGS := \
+  --build-arg GOLANG_VERSION=$(GOLANG_VERSION) \
+  --build-arg GOLANG_DIGEST=$(GOLANG_DIGEST)
+
+K3S_ARGS := $(GO_ARGS) \
   --build-arg FEDORA_DIGEST=$(FEDORA_DIGEST) \
   --build-arg K3S_VERSION=$(K3S_VERSION) \
   --build-arg K3S_SHA256=$(K3S_SHA256_ARM64) \
   --build-arg K3S_AIRGAP_SHA256=$(K3S_AIRGAP_SHA256_ARM64)
 
-KUBEADM_ARGS := \
+KUBEADM_ARGS := $(GO_ARGS) \
   --build-arg FEDORA_DIGEST=$(FEDORA_DIGEST) \
   --build-arg KUBERNETES_VERSION=$(KUBERNETES_VERSION) \
   --build-arg KUBEADM_SHA256=$(KUBEADM_SHA256_ARM64) \

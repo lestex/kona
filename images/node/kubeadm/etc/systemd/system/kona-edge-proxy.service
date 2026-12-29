@@ -1,0 +1,16 @@
+[Unit]
+Description=kona edge proxy: large uploads from other container VMs
+Documentation=https://alarin.dev/kona/reference/failure-modes/#vmnet-tso-super-frames
+# kona-node enables this unit on flannel nodes (KONA_EDGE_PROXY=1). It
+# watches Services with the kubelet's credentials, which exist once the
+# node has joined; until then it retries.
+Wants=network-online.target
+After=network-online.target kubelet.service
+
+[Service]
+ExecStart=/usr/local/bin/kona-edge-proxy --kubeconfig /etc/kubernetes/kubelet.conf
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
