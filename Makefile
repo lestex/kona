@@ -14,11 +14,15 @@ export KONA_SUMS   := $(SUMS)
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/kona ./cmd/kona
 
+# Every Go module: the root, and images/node/edge-proxy (built into the node
+# images). CI does the same.
+MODULES := . images/node/edge-proxy
+
 test:
-	go test ./...
+	@for m in $(MODULES); do (cd $$m && go test ./...) || exit 1; done
 
 lint:
-	go vet ./...
+	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done
 
 fmt-check:
 	@unformatted=$$(git ls-files '*.go' | xargs gofmt -l); \
