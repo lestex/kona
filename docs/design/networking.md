@@ -43,6 +43,14 @@ flowchart LR
   from the host both times). When a worker announcing a Service was stopped
   with `container stop`, the control plane took the address over without a
   failed request; a hard kill wasn't tested.
+- **Uploads from other `container` VMs** to NodePorts and LoadBalancers
+  arrive as TSO super-frames that IP forwarding drops
+  ([vmnet TSO super-frames](../reference/failure-modes.md#vmnet-tso-super-frames)).
+  Cilium avoids forwarding them with eBPF host routing. On flannel nodes,
+  `kona-edge-proxy` (in the node image, enabled with `KONA_EDGE_PROXY=1`)
+  redirects TCP arriving on `eth0` from anything but the gateway to
+  itself, where it is delivered locally, and opens a new connection to the
+  original destination from the node.
 - **MTU**: the underlay is 1500 (finding 6). flannel and Cilium pick their
   VXLAN MTU (1450) from it.
 - **API server from the host**: `https://<control-plane static IP>:6443`,

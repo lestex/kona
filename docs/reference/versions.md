@@ -77,4 +77,5 @@ These are places where observed behavior differs from the brief. Each one is fla
 | etcd | v3.7.2 (etcdctl) | kubeadm 1.37 runs etcd 3.7.0 as a static pod; the image ships the matching 3.7 etcdctl for `check perf`. |
 | Cilium / cilium-cli | v1.20.2 / v0.20.1 | |
 | Sonobuoy | v0.57.5 | Gate runs. |
+| Go (golang image) | 1.26.8 | Builds `kona-edge-proxy` into both node images, pinned by digest. |
 | Linux kernel | 6.18.35 | Matches Apple's default kernel exactly, so the kona config diff is minimal. |

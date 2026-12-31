@@ -1,6 +1,16 @@
 # kona node image for Apple `container` (k3s distro), on Fedora.
 # Versions are passed from versions.env by the Makefile.
+ARG GOLANG_VERSION
+ARG GOLANG_DIGEST
 ARG FEDORA_DIGEST
+
+# kona-edge-proxy: keeps large uploads from other `container` VMs working
+# on flannel nodes (edge-proxy/main.go). Standard library only.
+FROM docker.io/library/golang:${GOLANG_VERSION}-alpine@${GOLANG_DIGEST} AS edge-proxy
+WORKDIR /src
+COPY edge-proxy/ .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags=-s -o /kona-edge-proxy .
+
 FROM docker.io/library/fedora:44@${FEDORA_DIGEST}
 
 ARG K3S_VERSION
@@ -27,6 +37,7 @@ RUN set -eu; v=$(printf %s "$K3S_VERSION" | sed 's/+/%2B/'); \
       "$base/k3s-airgap-images-arm64.tar.zst"; \
     echo "$K3S_AIRGAP_SHA256  /var/lib/rancher/k3s/agent/images/k3s-airgap-images-arm64.tar.zst" | sha256sum -c -
 
+COPY --from=edge-proxy /kona-edge-proxy /usr/local/bin/
 COPY kona-node /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/kona-node
 

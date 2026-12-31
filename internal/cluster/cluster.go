@@ -489,6 +489,11 @@ func (m *Manager) ensureNode(ctx context.Context, d distro.Distro, c *state.Clus
 	env := map[string]string{"KONA_NODE_IP": fmt.Sprintf("%s/%d", n.IP, c.Network.Prefix)}
 	if c.CNI == "cilium" {
 		env["KONA_REQUIRE"] = strings.Join(cni.CiliumKernelRequires(), " ")
+	} else {
+		// flannel forwards through ip_forward, which drops other `container`
+		// VMs' TSO super-frames; the node image's edge proxy takes those
+		// uploads instead (internal/cluster/uploads.go).
+		env["KONA_EDGE_PROXY"] = "1"
 	}
 	for k, v := range spec.Env {
 		env[k] = v

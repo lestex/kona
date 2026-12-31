@@ -182,7 +182,7 @@ func (m *Manager) Verify(ctx context.Context, name string) (Report, error) {
 	m.verifyNodes(ctx, &r, c, byKind["Node"], running)
 	m.verifyWorkloads(&r, byKind)
 	verifyAddons(&r, c, d, byKind)
-	m.verifyUploads(ctx, &r, c, d, byKind["Pod"])
+	m.verifyUploads(ctx, &r, c, d, byKind["Pod"], running)
 	m.verifyClock(ctx, &r, c, running)
 	return r, nil
 }

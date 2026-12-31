@@ -71,6 +71,8 @@ type sim struct {
 	unhealthy                     int      // polls a DaemonSet stays not ready
 	// routing is each node's Cilium host routing mode; nil: no agents.
 	routing map[string]string
+	// edgeProxy is each node's edge proxy probe answer (default "ok").
+	edgeProxy map[string]string
 }
 
 // objects answers `kubectl get <verifyKinds> -A -o json`.
@@ -236,6 +238,11 @@ func (s *sim) runner() *execx.Fake {
 					names = append(names, n)
 				}
 				return ok(s.objects(names))
+			case strings.HasPrefix(cmd, "sh -c test -x /usr/local/bin/kona-edge-proxy"): // edgeProxyProbe
+				if st, found := s.edgeProxy[args[1]]; found {
+					return ok(st + "\n")
+				}
+				return ok("ok\n")
 			case strings.HasSuffix(cmd, "cilium-dbg status -o json"):
 				pod := args[2+slicesIndex(args[2:], "exec")+1] // kubectl's exec, after container's
 				return ok(fmt.Sprintf(`{"routing":{"intra-host-routing-mode":%q}}`, s.routing[strings.TrimPrefix(pod, "cilium-")]))
@@ -648,8 +655,7 @@ func TestVerifyHealthyCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range r.Checks {
-		skipped := c.ID == "registry" || c.ID == "uploads" // flannel: not handled yet
-		if c.Status != CheckPass && (!skipped || c.Status != CheckSkip) {
+		if c.Status != CheckPass && (c.ID != "registry" || c.Status != CheckSkip) {
 			t.Errorf("%s: %s %s", c.ID, c.Status, c.Detail)
 		}
 	}
@@ -678,6 +684,34 @@ func TestVerifyCiliumHostRouting(t *testing.T) {
 	s.routing = nil
 	if c := checks(t, m)["uploads"]; c.Status != CheckWarn {
 		t.Fatalf("uploads with no agents: %+v", c)
+	}
+}
+
+// On flannel clusters, uploads checks each node's edge proxy, and skips
+// clusters whose node image predates it.
+func TestVerifyEdgeProxy(t *testing.T) {
+	m, s := verifySetup(t)
+	for _, n := range []string{"kona-control-plane-1", "kona-worker-1"} {
+		if !strings.Contains(strings.Join(s.runs[n], " "), "-e KONA_EDGE_PROXY=1") {
+			t.Fatalf("%s run args: %q", n, s.runs[n])
+		}
+	}
+	if c := checks(t, m)["uploads"]; c.Status != CheckPass || c.Detail != "kona-edge-proxy on 3 nodes" {
+		t.Fatalf("uploads: %+v", c)
+	}
+	s.edgeProxy = map[string]string{"kona-worker-1": "down", "kona-worker-2": "unhooked"}
+	c := checks(t, m)["uploads"]
+	if c.Status != CheckWarn || c.Detail != "kona-worker-1: kona-edge-proxy is not running; kona-worker-2: PREROUTING doesn't jump to KONA-EDGE" {
+		t.Fatalf("uploads: %+v", c)
+	}
+	s.edgeProxy = map[string]string{"kona-control-plane-1": "old", "kona-worker-1": "old", "kona-worker-2": "old"}
+	if c := checks(t, m)["uploads"]; c.Status != CheckSkip {
+		t.Fatalf("uploads on an old cluster: %+v", c)
+	}
+	s.stopped["kona-worker-2"] = true // a stopped node isn't probed
+	s.edgeProxy = map[string]string{"kona-worker-2": "down"}
+	if c := checks(t, m)["uploads"]; c.Status != CheckPass || c.Detail != "kona-edge-proxy on 2 nodes" {
+		t.Fatalf("uploads with a node stopped: %+v", c)
 	}
 }
 

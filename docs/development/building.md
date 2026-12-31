@@ -17,6 +17,7 @@ aliases: ["/development/"]
 | `internal/netplan`, `internal/state`, `internal/kubeconfig` | addresses, state on disk, kubeconfigs |
 | `internal/doctor`, `internal/kernel` | host checks, guest kernel install |
 | `images/node` | the node images |
+| `images/node/edge-proxy` | `kona-edge-proxy`, built into the node images (its own Go module) |
 | `kernel` | the guest kernel build |
 | `versions.env` | every pinned version and checksum |
 | `docs`, `website` | this site: pages, and the Hugo configuration |
@@ -25,7 +26,7 @@ aliases: ["/development/"]
 
 ```sh
 make build        # bin/kona, with versions.env linked in
-make check        # gofmt, go vet, go test
+make check        # gofmt, go vet, go test, for both Go modules
 ```
 
 Unit tests use fake runners and need neither `container` nor a VM. Changes
