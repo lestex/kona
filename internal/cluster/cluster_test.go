@@ -69,6 +69,8 @@ type sim struct {
 	crashPod, dsNotReady, apiDown bool
 	addons                        []string // add-on objects, as JSON
 	unhealthy                     int      // polls a DaemonSet stays not ready
+	// routing is each node's Cilium host routing mode; nil: no agents.
+	routing map[string]string
 }
 
 // objects answers `kubectl get <verifyKinds> -A -o json`.
@@ -96,6 +98,12 @@ func (s *sim) objects(names []string) string {
 	items = append(items, pod,
 		fmt.Sprintf(`{"kind":"DaemonSet","metadata":{"name":"cilium","namespace":"kube-system"},"status":{"desiredNumberScheduled":%d,"numberReady":%d}}`, len(names), ready),
 		`{"kind":"Deployment","metadata":{"name":"coredns","namespace":"kube-system"},"status":{"readyReplicas":1}}`)
+	for _, n := range names {
+		if mode, ok := s.routing[n]; ok && mode != "" {
+			items = append(items, fmt.Sprintf(`{"kind":"Pod","metadata":{"name":"cilium-%s","namespace":"kube-system","labels":{"k8s-app":"cilium"}},`+
+				`"spec":{"nodeName":%q},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"True"}]}}`, n, n))
+		}
+	}
 	items = append(items, s.addons...)
 	return `{"items":[` + strings.Join(items, ",") + `]}`
 }
@@ -228,6 +236,9 @@ func (s *sim) runner() *execx.Fake {
 					names = append(names, n)
 				}
 				return ok(s.objects(names))
+			case strings.HasSuffix(cmd, "cilium-dbg status -o json"):
+				pod := args[2+slicesIndex(args[2:], "exec")+1] // kubectl's exec, after container's
+				return ok(fmt.Sprintf(`{"routing":{"intra-host-routing-mode":%q}}`, s.routing[strings.TrimPrefix(pod, "cilium-")]))
 			case cmd == "date +%s.%N":
 				return ok(s.clock)
 			case strings.HasSuffix(cmd, "get nodes -o json"):
@@ -637,12 +648,49 @@ func TestVerifyHealthyCluster(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range r.Checks {
-		if c.Status != CheckPass && (c.ID != "registry" || c.Status != CheckSkip) {
+		skipped := c.ID == "registry" || c.ID == "uploads" // flannel: not handled yet
+		if c.Status != CheckPass && (!skipped || c.Status != CheckSkip) {
 			t.Errorf("%s: %s %s", c.ID, c.Status, c.Detail)
 		}
 	}
-	if len(r.Checks) != 12 || r.Failed() != 0 {
+	if len(r.Checks) != 13 || r.Failed() != 0 {
 		t.Fatalf("report: %+v", r)
+	}
+}
+
+// On Cilium clusters, uploads checks that every agent runs eBPF host
+// routing, and warns (not fails) when one fell back to legacy routing.
+func TestVerifyCiliumHostRouting(t *testing.T) {
+	m, s, log, o := setup(t)
+	o.CNI = "cilium"
+	if err := m.Create(context.Background(), o); err != nil {
+		t.Fatalf("Create: %v\n%s", err, log)
+	}
+	s.clock = fmt.Sprintf("%d.0", m.Now().Unix())
+	s.routing = map[string]string{"kona-control-plane-1": "BPF", "kona-worker-1": "BPF", "kona-worker-2": "BPF"}
+	if c := checks(t, m)["uploads"]; c.Status != CheckPass || c.Detail != "Cilium eBPF host routing on 3 nodes" {
+		t.Fatalf("uploads: %+v", c)
+	}
+	s.routing["kona-worker-2"] = "Legacy"
+	if c := checks(t, m)["uploads"]; c.Status != CheckWarn || c.Detail != `kona-worker-2: host routing "Legacy"` {
+		t.Fatalf("uploads: %+v", c)
+	}
+	s.routing = nil
+	if c := checks(t, m)["uploads"]; c.Status != CheckWarn {
+		t.Fatalf("uploads with no agents: %+v", c)
+	}
+}
+
+func TestHostRouting(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"routing":{"intra-host-routing-mode":"BPF","inter-host-routing-mode":"Tunnel"}}`: "BPF",
+		`{"routing":{"intra-host-routing-mode":"Legacy"}}`:                                 "Legacy",
+		`{}`:       "unknown",
+		`not json`: "unknown",
+	} {
+		if got := hostRouting([]byte(in)); got != want {
+			t.Errorf("hostRouting(%s) = %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -50,17 +50,19 @@ vmnet hands the resulting super-frames, several MSS long, to the receiving VM
 without splitting them. The receiving kernel accepts them for local sockets,
 because local delivery doesn't check the MTU. If the receiver has to
 *forward* them (NodePort or LoadBalancer traffic to a pod, with either
-kube-proxy or Cilium KPR), `ip_forward` drops each one with `PKT_TOO_BIG`.
-The sender's MSS already fits, so the ICMP "fragmentation needed" reply
-changes nothing. The sender keeps retransmitting and the connection stalls.
+kube-proxy or Cilium KPR with legacy host routing), `ip_forward` drops
+each one with `PKT_TOO_BIG`. The sender's MSS already fits, so the ICMP
+"fragmentation needed" reply changes nothing. The sender keeps
+retransmitting and the connection stalls.
 
 **Who is affected.** Only senders that are Apple `container` VMs on a vmnet
 network. TCP from the macOS host segments correctly. Traffic between nodes
 inside the cluster and traffic from pods are fine. Downloads are fine too,
 because the node's side of the stream is segmented before vmnet sees it.
 
-**Evidence** (cluster `kona`, k3s and Cilium 1.20.2 KPR, server pod on
-`kona-worker-1`, client a plain `alpine` container on `kona-kona`):
+**Evidence** (cluster `kona`, k3s and Cilium 1.20.2 KPR with legacy host
+routing, server pod on `kona-worker-1`, client a plain `alpine` container
+on `kona-kona`):
 
 | Test | Result |
 |---|---|
@@ -99,9 +101,27 @@ off    client -> router -> netns (fwd)  8388608/8388608 0
 
 The forwarding veth has MTU 1500, so the overlay MTU is not the cause. `FragFails` is the counter `ip_forward` bumps for these drops.
 
-**Options considered.** None are applied:
+**Why vmnet is at fault.** The kernel's `napi_gro_receive_entry` tracepoint
+on the receiving VM shows the super-frames (2-6 KB, MTU 1500) arriving with
+`gso_size=0 gso_type=0x0`. The VM negotiated `VIRTIO_NET_F_GUEST_TSO4`, so
+the virtio spec has the device mark a frame larger than the MTU as GSO, with
+its segment size. Forwarding re-segments GSO packets, but has to drop an
+oversized plain one. A node can't avoid this by declining the offload:
+the device has no control queue to switch it off at runtime, and with a
+kernel that doesn't offer `GUEST_TSO4`/`TSO6` it refuses the driver
+(`virtio: device refuses features`) and the VM has no network.
 
-- An edge proxy that terminates the connection on the node, where local
-  delivery works, and opens a new one to the pod. This is what kiac does
-  (its issue #8). It is a workaround in the data path.
-- Turning off TSO on the client VM fixes it, but only for VMs you control.
+**What kona does.**
+
+- **Cilium:** kona sets `bpf.masquerade=true`, which turns on eBPF host
+  routing. Cilium then hands NodePort and LoadBalancer traffic to the pod
+  itself, without `ip_forward`, and the uploads work: on a kubeadm 1+1
+  cluster, 15 of 15 8 MiB uploads and two 64 MiB uploads from a
+  `container` VM, to a NodePort on either node and to a MetalLB address.
+  Cilium falls back to legacy host routing when the kernel lacks something
+  it needs. `kona verify cluster` warns about that in its `uploads` check.
+- **flannel (kube-proxy):** not handled yet. Every forward goes through
+  `ip_forward`.
+
+Turning off TSO on the client VM (`ethtool -K eth0 tso off`) also fixes it,
+but only for VMs you control.

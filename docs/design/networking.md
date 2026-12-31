@@ -82,6 +82,11 @@ Cilium (v1.20.2) is installed from the host by the pinned Cilium CLI
   `kubernetes` Service.
 - `routingMode=tunnel`, `tunnelProtocol=vxlan`. The tunnel keeps pod
   routing independent of the underlay.
+- `bpf.masquerade=true`. Cilium only uses eBPF host routing with eBPF
+  masquerading. eBPF host routing hands NodePort and LoadBalancer traffic
+  to the pod without the kernel's IP forwarding, which drops large uploads
+  from other `container` VMs
+  ([vmnet TSO super-frames](../reference/failure-modes.md#vmnet-tso-super-frames)).
 - `ipam.mode=kubernetes`: pod CIDRs come from the node objects (k3s
   10.42.0.0/16, kubeadm 10.244.0.0/16).
 - Hubble with relay.
